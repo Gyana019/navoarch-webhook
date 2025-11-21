@@ -1,0 +1,32 @@
+{
+  "properties": [
+    {
+      "id": "4c495f8ebb424053a41f6cc022770864",
+      "name": "Harbor View Apartments",
+      "address": "500 Marina Blvd, Bay City",
+      "manager": "Taylor Morgan",
+      "units": "58",
+      "occupancy": "55 / 58",
+      "tenants": [
+        {
+          "id": "78aeaa20a8594d6797c98bdb1e2dba1e",
+          "name": "Jamie Lee",
+          "unit": "4A",
+          "contact": "jamie@example.com",
+          "rent": "$2,150",
+          "move_in": "2024-07-01"
+        }
+      ],
+      "maintenance": [
+        {
+          "id": "1af9ef56d70e42c5a88aa6826f31bdeb",
+          "summary": "Air conditioner not cooling",
+          "priority": "High",
+          "status": "In Progress",
+          "reported_on": "2025-11-21"
+        }
+      ],
+      "created_at": "2025-11-21T06:20:26.972343"
+    }
+  ]
+}
