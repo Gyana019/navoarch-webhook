@@ -1,103 +1,178 @@
-from flask import Flask, request, jsonify
-import requests
-import gspread
-import os
+from __future__ import annotations
+
 import json
-from oauth2client.service_account import ServiceAccountCredentials
+import os
+import uuid
 from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from flask import (
+    Flask,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+    flash,
+)
+
+
+data_dir = Path(__file__).parent / "data"
+data_file = data_dir / "properties.json"
+
+default_payload: Dict[str, List[dict]] = {"properties": []}
 
 app = Flask(__name__)
+app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY", "dev-secret")
 
-# === Google Sheets Setup using ENV VAR ===
-scope = ["https://spreadsheets.google.com/feeds", "https://www.googleapis.com/auth/drive"]
-creds_json = os.getenv("GOOGLE_CREDS_JSON")
-creds_dict = json.loads(creds_json)
-creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
-client = gspread.authorize(creds)
-sheet = client.open("NAVOARCH_Lead_Log").sheet1
 
-# === In-memory user session tracking
-user_sessions = {}
+def ensure_data_file() -> None:
+    data_dir.mkdir(exist_ok=True)
+    if not data_file.exists():
+        save_data(default_payload)
 
-# === WhatsApp API Credentials (set these in Render Env too)
-WHATSAPP_TOKEN = os.getenv("EAAOYazi12RkBO5r3TngdfLx2OrKqR8BREvjltBpat7KkZAcIRyhBqTo32ywu3963ZCaGHIh0A66cbIrtUOmo4K9gTP8kUcZC1UYw95eQ6KOyJa8HZCHpSmtLc0nuWw62971ZAEixcKfUtTP2YLwn2scGZBr4VTXbtRlxQ2qqiobELOnkOfVLO5cKfuEiCU4Q5Y80zC1M0ITCziVgvCSEnYo8BNZAW4ZD")  # your WhatsApp token
-PHONE_NUMBER_ID = os.getenv("651744254683036")  # your phone number ID
 
-def send_whatsapp_message(phone, message):
-    url = f"https://graph.facebook.com/v18.0/{PHONE_NUMBER_ID}/messages"
-    headers = {
-        "Authorization": f"Bearer {WHATSAPP_TOKEN}",
-        "Content-Type": "application/json"
-    }
-    payload = {
-        "messaging_product": "whatsapp",
-        "to": phone,
-        "type": "text",
-        "text": {"body": message}
-    }
-    try:
-        response = requests.post(url, headers=headers, json=payload)
-        print("Message sent:", response.status_code, response.text)
-    except Exception as e:
-        print("Failed to send message:", e)
+def load_data() -> Dict[str, List[dict]]:
+    ensure_data_file()
+    with data_file.open() as fh:
+        return json.load(fh)
 
-@app.route("/webhook", methods=["POST"])
-def webhook():
-    data = request.get_json()
-    print("Incoming:", data)
 
-    try:
-        phone = data['entry'][0]['changes'][0]['value']['messages'][0]['from']
-        msg_body = data['entry'][0]['changes'][0]['value']['messages'][0].get('text', {}).get('body', '').strip()
-        print(f"Message from {phone}: {msg_body}")
+def save_data(data: Dict[str, List[dict]]) -> None:
+    data_dir.mkdir(exist_ok=True)
+    with data_file.open("w") as fh:
+        json.dump(data, fh, indent=2)
 
-        state = user_sessions.get(phone, {})
 
-        # Step 1: Interest
-        if msg_body in ["Design Services Only", "End-to-End Execution", "Talk to Our Team"]:
-            user_sessions[phone] = {"interest": msg_body}
-            send_whatsapp_message(phone, "Great! Could you please share your Email ID?")
+def find_property(property_id: str) -> Optional[dict]:
+    data = load_data()
+    for property_obj in data.get("properties", []):
+        if property_obj["id"] == property_id:
+            return property_obj
+    return None
 
-        # Step 2: Email
-        elif "interest" in state and "email" not in state:
-            user_sessions[phone]["email"] = msg_body
-            send_whatsapp_message(phone, "Thanks! May I know your Name?")
 
-        # Step 3: Name
-        elif "interest" in state and "email" in state and "name" not in state:
-            user_sessions[phone]["name"] = msg_body
-            send_whatsapp_message(phone, "Noted. When would you prefer a quick call from our architect?")
+def update_property(updated_property: dict) -> None:
+    data = load_data()
+    properties = data.get("properties", [])
+    for idx, property_obj in enumerate(properties):
+        if property_obj["id"] == updated_property["id"]:
+            properties[idx] = updated_property
+            break
+    save_data({"properties": properties})
 
-        # Step 4: Time → Save to Google Sheet
-        elif "interest" in state and "email" in state and "name" in state and "time" not in state:
-            user_sessions[phone]["time"] = msg_body
-            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-            sheet.append_row([
-                phone,
-                state.get("interest", ""),
-                state.get("email", ""),
-                state.get("name", ""),
-                msg_body,
-                now
-            ])
-
-            send_whatsapp_message(phone, "✅ Thank you! Our team will contact you at your preferred time.")
-            user_sessions.pop(phone)
-
-        else:
-            send_whatsapp_message(phone, "Sorry, I didn't understand that. Please start again by selecting a service option.")
-            user_sessions.pop(phone, None)
-
-    except Exception as e:
-        print(f"[ERROR] Webhook failed: {e}")
-        return jsonify({"status": "error", "message": str(e)}), 500
-
-    return jsonify({"status": "received"}), 200
 
 @app.route("/", methods=["GET"])
 def index():
-    return "NAVOARCH Webhook is running securely!", 200
+    data = load_data()
+    properties = sorted(data.get("properties", []), key=lambda p: p["name"].lower())
+    return render_template("index.html", properties=properties)
+
+
+@app.route("/properties", methods=["POST"])
+def create_property():
+    form = request.form
+    name = form.get("name", "").strip()
+    address = form.get("address", "").strip()
+    manager = form.get("manager", "").strip()
+    units = form.get("units", "").strip()
+    occupancy = form.get("occupancy", "").strip()
+
+    if not name or not address:
+        flash("Property name and address are required.", "error")
+        return redirect(url_for("index"))
+
+    property_obj = {
+        "id": uuid.uuid4().hex,
+        "name": name,
+        "address": address,
+        "manager": manager or "Unassigned",
+        "units": units or "N/A",
+        "occupancy": occupancy or "N/A",
+        "tenants": [],
+        "maintenance": [],
+        "created_at": datetime.utcnow().isoformat(),
+    }
+
+    data = load_data()
+    data.setdefault("properties", []).append(property_obj)
+    save_data(data)
+    flash(f"Added {name} to the portfolio.", "success")
+    return redirect(url_for("property_detail", property_id=property_obj["id"]))
+
+
+@app.route("/properties/<property_id>", methods=["GET"])
+def property_detail(property_id: str):
+    property_obj = find_property(property_id)
+    if not property_obj:
+        return render_template("404.html", property_id=property_id), 404
+    return render_template("property_detail.html", property=property_obj)
+
+
+@app.route("/properties/<property_id>/tenants", methods=["POST"])
+def add_tenant(property_id: str):
+    property_obj = find_property(property_id)
+    if not property_obj:
+        flash("Property not found.", "error")
+        return redirect(url_for("index"))
+
+    form = request.form
+    tenant = {
+        "id": uuid.uuid4().hex,
+        "name": form.get("name", "").strip(),
+        "unit": form.get("unit", "").strip(),
+        "contact": form.get("contact", "").strip(),
+        "rent": form.get("rent", "").strip(),
+        "move_in": form.get("move_in", "").strip(),
+    }
+
+    if not tenant["name"]:
+        flash("Tenant name is required.", "error")
+        return redirect(url_for("property_detail", property_id=property_id))
+
+    property_obj.setdefault("tenants", []).append(tenant)
+    update_property(property_obj)
+    flash("Tenant added successfully.", "success")
+    return redirect(url_for("property_detail", property_id=property_id))
+
+
+@app.route("/properties/<property_id>/maintenance", methods=["POST"])
+def add_maintenance(property_id: str):
+    property_obj = find_property(property_id)
+    if not property_obj:
+        flash("Property not found.", "error")
+        return redirect(url_for("index"))
+
+    form = request.form
+    request_entry = {
+        "id": uuid.uuid4().hex,
+        "summary": form.get("summary", "").strip(),
+        "priority": form.get("priority", "Medium").strip() or "Medium",
+        "status": form.get("status", "Open").strip() or "Open",
+        "reported_on": datetime.utcnow().strftime("%Y-%m-%d"),
+    }
+
+    if not request_entry["summary"]:
+        flash("Maintenance summary is required.", "error")
+        return redirect(url_for("property_detail", property_id=property_id))
+
+    property_obj.setdefault("maintenance", []).append(request_entry)
+    update_property(property_obj)
+    flash("Maintenance request logged.", "success")
+    return redirect(url_for("property_detail", property_id=property_id))
+
+
+@app.route("/api/properties", methods=["GET"])
+def properties_api():
+    data = load_data()
+    return jsonify(data)
+
+
+@app.errorhandler(404)
+def not_found(_: Exception):
+    return render_template("404.html", property_id=None), 404
+
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)), debug=os.getenv("FLASK_DEBUG") == "1")

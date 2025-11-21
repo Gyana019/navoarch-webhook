@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<section class="panel empty">
+  <p class="eyebrow">Not found</p>
+  <h2>We couldn't find that property</h2>
+  <p class="muted">The property ID {{ property_id or 'requested' }} does not exist.</p>
+  <a class="button" href="{{ url_for('index') }}">Back to dashboard</a>
+</section>
+{% endblock %}

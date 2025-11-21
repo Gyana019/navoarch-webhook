@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Property Manager</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-content">
+        <div class="branding">
+          <div class="logo">🏠</div>
+          <div>
+            <p class="eyebrow">Portfolio Dashboard</p>
+            <h1>Property Management</h1>
+          </div>
+        </div>
+        <nav class="nav-links">
+          <a href="{{ url_for('index') }}">Properties</a>
+          <a href="{{ url_for('properties_api') }}" target="_blank" rel="noopener">API</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="alerts">
+            {% for category, message in messages %}
+              <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p>Built for quick onboarding of properties, tenants, and maintenance requests.</p>
+      </div>
+    </footer>
+  </body>
+</html>

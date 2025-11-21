@@ -1,0 +1,141 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<a class="back-link" href="{{ url_for('index') }}">← Back to properties</a>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <p class="eyebrow">{{ property.manager or 'Unassigned' }}</p>
+      <h2>{{ property.name }}</h2>
+      <p class="muted">{{ property.address }}</p>
+    </div>
+    <div class="key-stats">
+      <div>
+        <p class="eyebrow">Units</p>
+        <p class="stat-number">{{ property.units }}</p>
+      </div>
+      <div>
+        <p class="eyebrow">Occupancy</p>
+        <p class="stat-number">{{ property.occupancy }}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="two-column">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <p class="eyebrow">Residents</p>
+        <h3>Tenants</h3>
+        <p class="muted">Keep unit, contact, and rent details up to date.</p>
+      </div>
+    </div>
+
+    {% if property.tenants %}
+      <div class="list">
+        {% for tenant in property.tenants %}
+          <div class="list-row">
+            <div>
+              <p class="list-title">{{ tenant.name }}</p>
+              <p class="muted">Unit {{ tenant.unit or '—' }} • Rent {{ tenant.rent or '—' }}</p>
+            </div>
+            <div class="muted">{{ tenant.contact or 'No contact listed' }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty">
+        <p class="eyebrow">No tenants listed</p>
+        <p>Add occupants to keep rent rolls current.</p>
+      </div>
+    {% endif %}
+
+    <form class="form" method="post" action="{{ url_for('add_tenant', property_id=property.id) }}">
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="tenant-name">Name</label>
+          <input id="tenant-name" name="name" type="text" placeholder="Avery Patel" required>
+        </div>
+        <div class="form-row">
+          <label for="unit">Unit</label>
+          <input id="unit" name="unit" type="text" placeholder="3B">
+        </div>
+        <div class="form-row">
+          <label for="rent">Rent</label>
+          <input id="rent" name="rent" type="text" placeholder="$1,450">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="contact">Contact</label>
+          <input id="contact" name="contact" type="text" placeholder="avery@email.com">
+        </div>
+        <div class="form-row">
+          <label for="move_in">Move-in date</label>
+          <input id="move_in" name="move_in" type="date">
+        </div>
+      </div>
+      <button type="submit" class="button">Add tenant</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <p class="eyebrow">Operations</p>
+        <h3>Maintenance</h3>
+        <p class="muted">Log open issues and track priorities.</p>
+      </div>
+    </div>
+
+    {% if property.maintenance %}
+      <div class="list">
+        {% for item in property.maintenance %}
+          <div class="list-row">
+            <div>
+              <p class="list-title">{{ item.summary }}</p>
+              <p class="muted">Reported {{ item.reported_on }}</p>
+            </div>
+            <div class="badge">{{ item.status }}</div>
+            <div class="badge badge-muted">{{ item.priority }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty">
+        <p class="eyebrow">No open tickets</p>
+        <p>All maintenance items are clear.</p>
+      </div>
+    {% endif %}
+
+    <form class="form" method="post" action="{{ url_for('add_maintenance', property_id=property.id) }}">
+      <div class="form-row">
+        <label for="summary">Issue summary</label>
+        <input id="summary" name="summary" type="text" placeholder="Leaking sink in 4A" required>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="priority">Priority</label>
+          <select id="priority" name="priority">
+            <option>High</option>
+            <option selected>Medium</option>
+            <option>Low</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="status">Status</label>
+          <select id="status" name="status">
+            <option selected>Open</option>
+            <option>Scheduled</option>
+            <option>In Progress</option>
+            <option>Closed</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="button secondary">Log request</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
